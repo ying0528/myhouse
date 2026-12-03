@@ -1,10 +1,10 @@
 // 大螢幕（電腦）端：3D 場景、遊戲流程、手機連線
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261203m';
-import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261203m';
-import { buildItem, buildPerson, M } from './models.js?v=20261203m';
-import * as MT from './mats.js?v=20261203m';
+import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261203n';
+import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261203n';
+import { buildItem, buildPerson, M } from './models.js?v=20261203n';
+import * as MT from './mats.js?v=20261203n';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
@@ -421,7 +421,7 @@ function applyMode() {
   caps.visible = !t;
   renderer.localClippingEnabled = !t; setScreens(t); if (!t) updateDoors(0, false);
   scene.background.copy(t ? BG_TOUR : BG_OVER);
-  hemi.intensity = t ? 0.5 : 0.3; sun.intensity = t ? 5 : 3.8; scene.environmentIntensity = t ? 0.38 : 0.3; renderer.toneMappingExposure = t ? 0.92 : 0.9;
+  hemi.intensity = t ? 0.5 : 0.3; sun.intensity = t ? 5 : 3.8; scene.environmentIntensity = t ? 0.38 : 0.36; renderer.toneMappingExposure = t ? 0.92 : 0.92;
   hemi.color.set(t ? 0xffffff : 0xfff3e4); hemi.groundColor.set(t ? 0xcfc8bc : 0xb79d84); sun.color.set(t ? 0xfff1dc : 0xffead6);
   if (t) sun.position.set(CX - 1.5, 7, CZ - 13); else sun.position.set(CX - 6, 10, CZ + 7);
   camera.fov = t ? tourFov() : 34; applyOffset();
@@ -498,7 +498,7 @@ function setupComposer() {
   const w = canvas.width, h = canvas.height;
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }));
   composer.addPass(new RenderPass(scene, camera));
-  aoPass = new GTAOPass(scene, camera, w, h); aoPass.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.4, thickness: 1.6, scale: 2.0, samples: 16 }); aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+  aoPass = new GTAOPass(scene, camera, w, h); aoPass.updateGtaoMaterial({ radius: 0.3, distanceExponent: 1.2, thickness: 1.2, scale: 1.2, samples: 12 }); aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
   aoPass.normalMaterial.clippingPlanes = [CLIP];   // 接觸陰影也照切過的高度算，不然切掉的高牆還會留下一圈暗影
   composer.addPass(aoPass); composer.addPass(new OutputPass());
 }
