@@ -1,10 +1,10 @@
 // 大螢幕（電腦）端：3D 場景、遊戲流程、手機連線
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261204a';
-import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261204a';
-import { buildItem, buildPerson, M } from './models.js?v=20261204a';
-import * as MT from './mats.js?v=20261204a';
+import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261204b';
+import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261204b';
+import { buildItem, buildPerson, M } from './models.js?v=20261204b';
+import * as MT from './mats.js?v=20261204b';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
@@ -812,7 +812,7 @@ $('reselectBtn').addEventListener('click', () => { if (state.mode === 'tour') en
 
 function updateHud() {
   const st = STYLES[state.style];
-  $('unitName').textContent = UNIT.name; $('unitSpec').textContent = UNIT.spec; document.title = '打造我的家｜' + UNIT.name;
+  $('unitName').textContent = UNIT.name; $('unitSpec').textContent = UNIT.spec; document.title = '打造我的家2.0｜' + UNIT.name;
   $('modeChip').textContent = state.mode === 'tour' ? '3D 導覽中' : '全戶鳥瞰';
   $('styleName').textContent = st.n;
   $('swatches').innerHTML = st.sw.map((c) => `<i style="background:${c}"></i>`).join('');
