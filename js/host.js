@@ -1,10 +1,10 @@
 // 大螢幕（電腦）端：3D 場景、遊戲流程、手機連線
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261204b';
-import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261204b';
-import { buildItem, buildPerson, M } from './models.js?v=20261204b';
-import * as MT from './mats.js?v=20261204b';
+import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261204c';
+import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261204c';
+import { buildItem, buildPerson, M } from './models.js?v=20261204c';
+import * as MT from './mats.js?v=20261204c';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
@@ -439,7 +439,9 @@ function fitDist(wm, dm) { // 讓 wm × dm（公尺）的區域塞進畫面
   const dh = wm / 2 / Math.tan(h);
   return Math.max(dv, dh) * 1.12 + 1.5;
 }
-function setGoal() {
+let userView = false;   // 大螢幕上有人拖拉／旋轉／縮放過：換風格、家具時不再把視角拉回預設
+function setGoal(force = false) {
+  if (force) userView = false; else if (userView && screen === 'play' && state.mode !== 'tour') return;
   if (screen !== 'play') { goal.tx = CX; goal.tz = CZ; goal.dist = fitDist(PLAN.W * cm, PLAN.D * cm) * 0.92; goal.el = 0.95; goal.az = 0; view.az += 2 * Math.PI * Math.round(-view.az / (2 * Math.PI)); return; }
   // 佈置時固定全戶鳥瞰；vrot：手機上平面圖順時針轉了幾個 90 度，鳥瞰跟著轉（0 = 房子的底邊和螢幕平行）
   const odd = state.vrot % 2 === 1; goal.el = 1.05; goal.tx = CX; goal.tz = CZ; goal.dist = odd ? fitDist(PLAN.D * cm, PLAN.W * cm) : fitDist(PLAN.W * cm, PLAN.D * cm); goal.az = state.vrot * Math.PI / 2;
@@ -787,7 +789,7 @@ function show(name) {
   $('select').classList.toggle('hidden', name !== 'select');
   $('hud').classList.toggle('hidden', name !== 'play');
   document.body.dataset.screen = name; invalidate(6);
-  applyOffset(); setGoal(); updateHud();
+  applyOffset(); setGoal(true); updateHud();
   if (name === 'play') Object.assign(view, goal);   // 進鳥瞰時直接定位、不滑動鏡頭：鏡頭移動中接觸陰影會抖動，看起來像物件在閃
 }
 $('startBtn').addEventListener('click', () => { tvVideo.muted = false; tvVideo.play().then(() => { if (state.mode !== 'tour') tvVideo.pause(); }).catch(() => {}); show('select'); });   // 這一下點擊讓瀏覽器允許影片出聲
@@ -813,7 +815,7 @@ $('reselectBtn').addEventListener('click', () => { if (state.mode === 'tour') en
 function updateHud() {
   const st = STYLES[state.style];
   $('unitName').textContent = UNIT.name; $('unitSpec').textContent = UNIT.spec; document.title = '打造我的家2.0｜' + UNIT.name;
-  $('modeChip').textContent = state.mode === 'tour' ? '3D 導覽中' : '全戶鳥瞰';
+  $('modeChip').textContent = '⟲ 回到預設視角';
   $('styleName').textContent = st.n;
   $('swatches').innerHTML = st.sw.map((c) => `<i style="background:${c}"></i>`).join('');
   $('count').textContent = conns.size;
@@ -881,7 +883,7 @@ function onMsg(entry, m) {
   if (m.t !== 'joy' && m.t !== 'look') lastInput = performance.now();   // 有人在操作時，背景的模型準備先暫停
   const find = (id) => state.items.find((i) => i.id === id);
   if (m.t === 'joy') { if (m.n !== undefined) { if (m.n < (entry.jn || 0)) return; entry.jn = m.n; } if (state.mode === 'tour' && state.tourBy === entry.id) joy.set(entry, { f: num(m.f, -1, 1), s: num(m.s, -1, 1), t: num(m.tn, -1, 1), p: num(m.p, -1, 1) }); return; }
-  if (m.t === 'vrot') { state.vrot = ((Math.round(+m.r || 0) % 4) + 4) % 4; setGoal(); invalidate(4); broadcast(); return; }   // 手機旋轉平面圖／回到預設視角
+  if (m.t === 'vrot') { state.vrot = ((Math.round(+m.r || 0) % 4) + 4) % 4; setGoal(true); invalidate(4); broadcast(); return; }   // 手機旋轉平面圖／回到預設視角
   if (m.t === 'shotget') { if (lastShots && lastShots.tok === m.tok) lastShots.imgs.forEach((img, i) => send(entry.conn, { t: 'shot', tok: m.tok, i, n: lastShots.imgs.length, img })); return; }
   if (m.t === 'shot') { const tok = String(m.tok || '').slice(0, 20); if (screen === 'play') setTimeout(() => makeShots(entry, tok), 30); else send(entry.conn, { t: 'shot', tok, err: 'not-ready' }); return; }
   if (m.t === 'goto') { if (state.mode === 'tour' && state.tourBy === entry.id) startAuto(num(m.x, 0, PLAN.W), num(m.y, 0, PLAN.D)); return; }
@@ -952,4 +954,28 @@ wallsFull.visible = ceiling.visible = true; try { renderer.compile(scene, camera
 if (quality === 2) setTimeout(() => { try { resize(); if (!composer) setupComposer(); composer.render(); invalidate(2); } catch (e) { /* 忽略 */ } }, 300);
 queueWarm();
 requestAnimationFrame(frame);
-window.__app = { get ptDbg() { return [Math.round(performance.now() - lastChange), dirty, camMoving, screen, LITE, ptFail, PT_ON]; }, get ptSamples() { return ptState && ptState.pt ? ptState.pt.samples : -1; }, get ptReady() { return !!(ptState && ptState.ready); }, state, tour, joy, onMsg, show, view, goal, warm, useUnit, tvVideo, doorState, cols: () => colliders, pickShots, screens: () => screenPos.length, mem: () => ({ ...renderer.info.memory, lite: LITE, pr: renderer.getPixelRatio(), q: quality }) };   // 給測試用
+window.__app = { get viewDbg() { return [view, goal, userView].map((o) => JSON.stringify(o)); }, get ptDbg() { return [Math.round(performance.now() - lastChange), dirty, camMoving, screen, LITE, ptFail, PT_ON]; }, get ptSamples() { return ptState && ptState.pt ? ptState.pt.samples : -1; }, get ptReady() { return !!(ptState && ptState.ready); }, state, tour, joy, onMsg, show, view, goal, warm, useUnit, tvVideo, doorState, cols: () => colliders, pickShots, screens: () => screenPos.length, mem: () => ({ ...renderer.info.memory, lite: LITE, pr: renderer.getPixelRatio(), q: quality }) };   // 給測試用
+
+// ================= 大螢幕直接操作鳥瞰：拖曳旋轉、右鍵／雙指拖曳平移、滾輪／雙指捏合縮放 =================
+{
+  const el = canvas, pts = new Map(); let last = null, mode = null;
+  const active = () => screen === 'play' && state.mode !== 'tour';
+  const touchView = () => { userView = true; for (const k of ['tx', 'tz', 'dist', 'az', 'el']) view[k] = goal[k]; invalidate(2, false); };
+  const pan = (dx, dy) => { const k = goal.dist * 0.0016, rx = Math.cos(goal.az), rz = -Math.sin(goal.az), fx = -Math.sin(goal.az), fz = -Math.cos(goal.az);
+    goal.tx += (-dx * rx + dy * fx) * k; goal.tz += (-dx * rz + dy * fz) * k; const m = Math.max(PLAN.W, PLAN.D) * cm * 0.75; goal.tx = Math.max(CX - m, Math.min(CX + m, goal.tx)); goal.tz = Math.max(CZ - m, Math.min(CZ + m, goal.tz)); };
+  const zoom = (f) => { goal.dist = Math.max(3, Math.min(60, goal.dist * f)); };
+  const two = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; };
+  el.classList.add('grab');
+  el.addEventListener('contextmenu', (e) => { if (active()) e.preventDefault(); });
+  el.addEventListener('pointerdown', (e) => { if (!active()) return; el.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    mode = pts.size >= 2 ? 'two' : (e.button === 2 || e.shiftKey ? 'pan' : 'rot'); last = pts.size >= 2 ? two() : { x: e.clientX, y: e.clientY }; el.classList.add('grabbing'); });
+  el.addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId) || !active()) return; pts.get(e.pointerId).x = e.clientX; pts.get(e.pointerId).y = e.clientY;
+    if (mode === 'two' && pts.size >= 2) { const t = two(); pan(t.x - last.x, t.y - last.y); if (last.d > 0 && t.d > 0) zoom(last.d / t.d); last = t; }
+    else if (pts.size === 1) { const dx = e.clientX - last.x, dy = e.clientY - last.y; last = { x: e.clientX, y: e.clientY };
+      if (mode === 'pan') pan(dx, dy); else { goal.az -= dx * 0.006; goal.el = Math.max(0.3, Math.min(1.45, goal.el + dy * 0.004)); } }
+    touchView(); });
+  const up = (e) => { pts.delete(e.pointerId); if (pts.size === 1) { const p = [...pts.values()][0]; last = { x: p.x, y: p.y }; mode = 'rot'; } if (!pts.size) { mode = null; el.classList.remove('grabbing'); } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', (e) => { if (!active()) return; e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); touchView(); }, { passive: false });
+  $('modeChip').addEventListener('click', () => { setGoal(true); invalidate(4); });   // 回到預設視角（平滑轉回去）
+}
