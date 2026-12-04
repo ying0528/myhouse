@@ -1,10 +1,10 @@
 // 大螢幕（電腦）端：3D 場景、遊戲流程、手機連線
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261204c';
-import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261204c';
-import { buildItem, buildPerson, M } from './models.js?v=20261204c';
-import * as MT from './mats.js?v=20261204c';
+import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261204d';
+import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261204d';
+import { buildItem, buildPerson, M } from './models.js?v=20261204d';
+import * as MT from './mats.js?v=20261204d';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
@@ -36,9 +36,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;   // 陰影只在場景有變動時重算
 // 鳥瞰畫面只在有變動時重畫，省下的效能留給手機操作與 3D 導覽
 let dirty = 4, lowRes = false;
-function invalidate(n = 3, shadows = true) { dirty = Math.max(dirty, n); if (shadows) renderer.shadowMap.needsUpdate = true; if (n > 1 || shadows) { lastChange = performance.now(); if (ptState) ptStop(); } }   // 每 2 秒的保活重畫（1 張、不含陰影）不算變動
+function invalidate(n = 3, shadows = true) { dirty = Math.max(dirty, n); if (shadows) renderer.shadowMap.needsUpdate = true; if (n > 1 || shadows) { lastChange = performance.now(); if (ptState) { if (shadows) ptStop(); else ptPause(); } } }   // 只動視角：精算暫停（保留整理好的場景）；改了東西才整個重來   // 每 2 秒的保活重畫（1 張、不含陰影）不算變動
 // ===== 精算（路徑追蹤）：畫面停 1.5 秒後自動開始，光線會在牆、地板、家具之間反彈；任何變動就切回一般畫面 =====
-let lastChange = performance.now(), ptState = null, ptLib = null, ptFail = 0;
+let lastDrag = -1e9, lastChange = performance.now(), ptState = null, ptLib = null, ptFail = 0;
 const PT_ON = !new URLSearchParams(location.search).has('nopt'), PT_SLOW = new URLSearchParams(location.search).has('ptslow');
 async function ptStart() {
   const st = ptState = { ready: false, swaps: [], hidden: [], env: scene.environment, envI: scene.environmentIntensity, t0: performance.now() };
@@ -60,11 +60,22 @@ async function ptStart() {
 }
 function ptStop() {
   const st = ptState; if (!st) return; ptState = null;
-  for (const [o, g] of st.swaps) { o.geometry.dispose(); o.geometry = g; } for (const o of st.hidden) o.visible = true;
+  for (const [o, g] of st.swaps) { if (st.paused) { st.ptGeo.get(o).dispose(); } else { o.geometry.dispose(); o.geometry = g; } } for (const o of st.hidden) o.visible = true;
   scene.environment = st.env; scene.environmentIntensity = st.envI; if (st.pt) { st.pt.reset(); ptStop.keep = st.pt; }
   dirty = Math.max(dirty, 2);
 }
+function ptPause() {   // 拖拉視角時：先回到一般畫面，但留著精算用的場景，停下來只要更新視角就能繼續
+  const st = ptState; if (!st) return; if (!st.ready) { ptStop(); return; } if (st.paused) return;
+  st.paused = true; for (const [o, g] of st.swaps) { st.ptGeo = st.ptGeo || new Map(); st.ptGeo.set(o, o.geometry); o.geometry = g; } for (const o of st.hidden) o.visible = true;
+  scene.environment = st.env; scene.environmentIntensity = st.envI; dirty = Math.max(dirty, 2);
+}
+function ptResume() {
+  const st = ptState; st.paused = false; if (st.ptGeo) for (const [o, g] of st.ptGeo) o.geometry = g; for (const o of st.hidden) o.visible = false;
+  scene.environment = ptStart.env; scene.environmentIntensity = 0.85; st.pt.updateEnvironment(); st.pt.updateCamera(); st.t0 = performance.now(); st.ts = 0;
+}
 function ptStep(now) {
+  if (ptState && ptState.paused) { ptResume(); return; }
+  if (!ptState && now - lastChange < 3000) return;   // 第一次整理場景比較重：停 3 秒才開始
   if (!ptState) { ptStart(); if (ptStop.keep && ptState) ptState.pt = ptStop.keep; return; }
   const st = ptState; if (!st.ready) return;
   if (st.pt.samples < 400) { st.pt.renderSample(); if (!st.ts && st.pt.samples > 0) st.ts = now; if (!PT_SLOW && st.ts && now - st.ts > 30000 && st.pt.samples < 3) { ptFail++; ptStop(); } }   // 電腦太慢就放棄，留在一般畫面
@@ -776,7 +787,7 @@ function frame(now) {
       const ce = Math.cos(view.el);
       camera.position.set(view.tx + Math.sin(view.az) * ce * view.dist, Math.sin(view.el) * view.dist, view.tz + Math.cos(view.az) * ce * view.dist);
       camera.lookAt(view.tx, 0.4, view.tz);
-      if (quality === 2 && screen === 'play') { if (!composer) setupComposer(); composer.render(); if (moving) tuneOverview(dt); } else renderer.render(scene, camera);
+      if (quality === 2 && screen === 'play' && now - lastDrag > 220) { if (!composer) setupComposer(); composer.render(); if (moving) tuneOverview(dt); } else renderer.render(scene, camera);   // 拖拉的當下省掉暗部後製，放開再補一張完整畫質
     } else if (PT_ON && !LITE && ptFail < 3 && screen === 'play' && !camMoving && now - lastChange > 1500) ptStep(now);
   }
   requestAnimationFrame(frame);
@@ -960,7 +971,7 @@ window.__app = { get viewDbg() { return [view, goal, userView].map((o) => JSON.s
 {
   const el = canvas, pts = new Map(); let last = null, mode = null;
   const active = () => screen === 'play' && state.mode !== 'tour';
-  const touchView = () => { userView = true; for (const k of ['tx', 'tz', 'dist', 'az', 'el']) view[k] = goal[k]; invalidate(2, false); };
+  let fin = 0; const touchView = () => { userView = true; for (const k of ['tx', 'tz', 'dist', 'az', 'el']) view[k] = goal[k]; lastDrag = performance.now(); invalidate(2, false); clearTimeout(fin); fin = setTimeout(() => invalidate(2, false), 260); };
   const pan = (dx, dy) => { const k = goal.dist * 0.0016, rx = Math.cos(goal.az), rz = -Math.sin(goal.az), fx = -Math.sin(goal.az), fz = -Math.cos(goal.az);
     goal.tx += (-dx * rx + dy * fx) * k; goal.tz += (-dx * rz + dy * fz) * k; const m = Math.max(PLAN.W, PLAN.D) * cm * 0.75; goal.tx = Math.max(CX - m, Math.min(CX + m, goal.tx)); goal.tz = Math.max(CZ - m, Math.min(CZ + m, goal.tz)); };
   const zoom = (f) => { goal.dist = Math.max(3, Math.min(60, goal.dist * f)); };
