@@ -1,10 +1,10 @@
 // 大螢幕（電腦）端：3D 場景、遊戲流程、手機連線
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261204d';
-import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261204d';
-import { buildItem, buildPerson, M } from './models.js?v=20261204d';
-import * as MT from './mats.js?v=20261204d';
+import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261204e';
+import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261204e';
+import { buildItem, buildPerson, M } from './models.js?v=20261204e';
+import * as MT from './mats.js?v=20261204e';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
@@ -38,7 +38,7 @@ renderer.shadowMap.autoUpdate = false;   // 陰影只在場景有變動時重算
 let dirty = 4, lowRes = false;
 function invalidate(n = 3, shadows = true) { dirty = Math.max(dirty, n); if (shadows) renderer.shadowMap.needsUpdate = true; if (n > 1 || shadows) { lastChange = performance.now(); if (ptState) { if (shadows) ptStop(); else ptPause(); } } }   // 只動視角：精算暫停（保留整理好的場景）；改了東西才整個重來   // 每 2 秒的保活重畫（1 張、不含陰影）不算變動
 // ===== 精算（路徑追蹤）：畫面停 1.5 秒後自動開始，光線會在牆、地板、家具之間反彈；任何變動就切回一般畫面 =====
-let lastDrag = -1e9, lastChange = performance.now(), ptState = null, ptLib = null, ptFail = 0;
+const PT_SHOW = 48; let ptGaveUp = -1, lastDrag = -1e9, lastChange = performance.now(), ptState = null, ptLib = null, ptFail = 0;
 const PT_ON = !new URLSearchParams(location.search).has('nopt'), PT_SLOW = new URLSearchParams(location.search).has('ptslow');
 async function ptStart() {
   const st = ptState = { ready: false, swaps: [], hidden: [], env: scene.environment, envI: scene.environmentIntensity, t0: performance.now() };
@@ -46,7 +46,7 @@ async function ptStart() {
     if (!ptLib) ptLib = await import('../ext/pt/index.js');
     if (ptState !== st) return;
     const { WebGLPathTracer, GradientEquirectTexture } = ptLib;
-    if (!st.pt) { const pt = new WebGLPathTracer(renderer); pt.tiles.set(2, 2); pt.renderDelay = 0; pt.fadeDuration = 300; pt.minSamples = 1; pt.dynamicLowRes = false; pt.renderScale = Math.min(1, 1600 / renderer.domElement.width); pt.bounces = 5; pt.filterGlossyFactor = 0.5; st.pt = pt; }
+    if (!st.pt) { const pt = new WebGLPathTracer(renderer); pt.tiles.set(2, 2); pt.renderDelay = 0; pt.fadeDuration = 700; pt.renderToCanvas = false; pt.minSamples = 1; pt.dynamicLowRes = false; pt.renderScale = Math.min(1, 1600 / renderer.domElement.width); pt.bounces = 5; pt.filterGlossyFactor = 0.5; st.pt = pt; }
     if (!ptStart.env) { const e = new GradientEquirectTexture(); e.topColor.set(0xfff6ec); e.bottomColor.set(0xd9cbb8); e.exponent = 1.5; e.update(); ptStart.env = e; }
     scene.environment = ptStart.env; scene.environmentIntensity = 0.85; scene.updateMatrixWorld(true);
     const CUTY = CUT / 100 + 0.012, v = new THREE.Vector3(), inv = new THREE.Matrix4(), bb = new THREE.Box3();   // 剖切：整個在剖切高度以上的藏起來，跨過的壓平
@@ -55,7 +55,7 @@ async function ptStart() {
       const g = o.geometry.clone(), p = g.attributes.position; inv.copy(o.matrixWorld).invert();
       for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (v.y > CUTY) { v.y = CUTY; v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z); } }
       g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); st.swaps.push([o, o.geometry]); o.geometry = g; });
-    st.pt.setScene(scene, camera); st.ready = true;
+    st.pt.setScene(scene, camera); st.pt.renderToCanvas = false; st.ready = true;
   } catch (e) { console.warn('精算無法使用', e); ptFail = 99; ptStop(); }
 }
 function ptStop() {
@@ -71,16 +71,20 @@ function ptPause() {   // 拖拉視角時：先回到一般畫面，但留著精
 }
 function ptResume() {
   const st = ptState; st.paused = false; if (st.ptGeo) for (const [o, g] of st.ptGeo) o.geometry = g; for (const o of st.hidden) o.visible = false;
-  scene.environment = ptStart.env; scene.environmentIntensity = 0.85; st.pt.updateEnvironment(); st.pt.updateCamera(); st.t0 = performance.now(); st.ts = 0;
+  scene.environment = ptStart.env; scene.environmentIntensity = 0.85; st.pt.updateEnvironment(); st.pt.updateCamera(); st.pt.renderToCanvas = false; st.t0 = performance.now(); st.ts = 0;
 }
 function ptStep(now) {
   if (ptState && ptState.paused) { ptResume(); return; }
   if (!ptState && now - lastChange < 3000) return;   // 第一次整理場景比較重：停 3 秒才開始
   if (!ptState) { ptStart(); if (ptStop.keep && ptState) ptState.pt = ptStop.keep; return; }
   const st = ptState; if (!st.ready) return;
-  if (st.pt.samples < 400) { st.pt.renderSample(); if (!st.ts && st.pt.samples > 0) st.ts = now; if (!PT_SLOW && st.ts && now - st.ts > 30000 && st.pt.samples < 3) { ptFail++; ptStop(); } }   // 電腦太慢就放棄，留在一般畫面
+  if (st.pt.samples < 400) {
+    st.pt.renderSample(); if (!st.ts && st.pt.samples > 0) st.ts = now;
+    if (!st.pt.renderToCanvas && st.pt.samples >= PT_SHOW) st.pt.renderToCanvas = true;   // 在背後先算到夠乾淨，才淡入到畫面上（不會看到顆粒一直閃）
+    if (!st.pt.renderToCanvas && !PT_SLOW && st.ts && now - st.ts > 25000) { ptGaveUp = lastChange; ptStop(); }   // 這台電腦 25 秒內算不乾淨：這個畫面就維持一般畫質，不再嘗試
+  }   // 電腦太慢就放棄，留在一般畫面
 }
-setInterval(() => invalidate(1, false), 2000);
+setInterval(() => { if (!ptState || ptState.paused) invalidate(1, false); }, 2000);   // 精算進行中不要用一般畫面蓋掉
 
 const scene = new THREE.Scene();
 const BG_OVER = new THREE.Color('#DFE3E8'), BG_TOUR = new THREE.Color('#CFE3F2');
@@ -788,7 +792,7 @@ function frame(now) {
       camera.position.set(view.tx + Math.sin(view.az) * ce * view.dist, Math.sin(view.el) * view.dist, view.tz + Math.cos(view.az) * ce * view.dist);
       camera.lookAt(view.tx, 0.4, view.tz);
       if (quality === 2 && screen === 'play' && now - lastDrag > 220) { if (!composer) setupComposer(); composer.render(); if (moving) tuneOverview(dt); } else renderer.render(scene, camera);   // 拖拉的當下省掉暗部後製，放開再補一張完整畫質
-    } else if (PT_ON && !LITE && ptFail < 3 && screen === 'play' && !camMoving && now - lastChange > 1500) ptStep(now);
+    } else if (PT_ON && !LITE && ptFail < 3 && ptGaveUp !== lastChange && screen === 'play' && !camMoving && now - lastChange > 1500) ptStep(now);
   }
   requestAnimationFrame(frame);
 }
