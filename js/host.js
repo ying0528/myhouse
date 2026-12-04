@@ -1,10 +1,10 @@
 // 大螢幕（電腦）端：3D 場景、遊戲流程、手機連線
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261203p';
-import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261203p';
-import { buildItem, buildPerson, M } from './models.js?v=20261203p';
-import * as MT from './mats.js?v=20261203p';
+import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261204a';
+import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261204a';
+import { buildItem, buildPerson, M } from './models.js?v=20261204a';
+import * as MT from './mats.js?v=20261204a';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
@@ -36,7 +36,39 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;   // 陰影只在場景有變動時重算
 // 鳥瞰畫面只在有變動時重畫，省下的效能留給手機操作與 3D 導覽
 let dirty = 4, lowRes = false;
-function invalidate(n = 3, shadows = true) { dirty = Math.max(dirty, n); if (shadows) renderer.shadowMap.needsUpdate = true; }
+function invalidate(n = 3, shadows = true) { dirty = Math.max(dirty, n); if (shadows) renderer.shadowMap.needsUpdate = true; if (n > 1 || shadows) { lastChange = performance.now(); if (ptState) ptStop(); } }   // 每 2 秒的保活重畫（1 張、不含陰影）不算變動
+// ===== 精算（路徑追蹤）：畫面停 1.5 秒後自動開始，光線會在牆、地板、家具之間反彈；任何變動就切回一般畫面 =====
+let lastChange = performance.now(), ptState = null, ptLib = null, ptFail = 0;
+const PT_ON = !new URLSearchParams(location.search).has('nopt'), PT_SLOW = new URLSearchParams(location.search).has('ptslow');
+async function ptStart() {
+  const st = ptState = { ready: false, swaps: [], hidden: [], env: scene.environment, envI: scene.environmentIntensity, t0: performance.now() };
+  try {
+    if (!ptLib) ptLib = await import('../ext/pt/index.js');
+    if (ptState !== st) return;
+    const { WebGLPathTracer, GradientEquirectTexture } = ptLib;
+    if (!st.pt) { const pt = new WebGLPathTracer(renderer); pt.tiles.set(2, 2); pt.renderDelay = 0; pt.fadeDuration = 300; pt.minSamples = 1; pt.dynamicLowRes = false; pt.renderScale = Math.min(1, 1600 / renderer.domElement.width); pt.bounces = 5; pt.filterGlossyFactor = 0.5; st.pt = pt; }
+    if (!ptStart.env) { const e = new GradientEquirectTexture(); e.topColor.set(0xfff6ec); e.bottomColor.set(0xd9cbb8); e.exponent = 1.5; e.update(); ptStart.env = e; }
+    scene.environment = ptStart.env; scene.environmentIntensity = 0.85; scene.updateMatrixWorld(true);
+    const CUTY = CUT / 100 + 0.012, v = new THREE.Vector3(), inv = new THREE.Matrix4(), bb = new THREE.Box3();   // 剖切：整個在剖切高度以上的藏起來，跨過的壓平
+    scene.traverse((o) => { if (!o.isMesh || !o.visible) return; const ms = Array.isArray(o.material) ? o.material : [o.material]; if (!ms.some((m) => m && m.clippingPlanes && m.clippingPlanes.length)) return;
+      bb.setFromObject(o); if (bb.min.y >= CUTY - 0.005) { o.visible = false; st.hidden.push(o); return; } if (bb.max.y <= CUTY || o.isInstancedMesh) return;
+      const g = o.geometry.clone(), p = g.attributes.position; inv.copy(o.matrixWorld).invert();
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (v.y > CUTY) { v.y = CUTY; v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z); } }
+      g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); st.swaps.push([o, o.geometry]); o.geometry = g; });
+    st.pt.setScene(scene, camera); st.ready = true;
+  } catch (e) { console.warn('精算無法使用', e); ptFail = 99; ptStop(); }
+}
+function ptStop() {
+  const st = ptState; if (!st) return; ptState = null;
+  for (const [o, g] of st.swaps) { o.geometry.dispose(); o.geometry = g; } for (const o of st.hidden) o.visible = true;
+  scene.environment = st.env; scene.environmentIntensity = st.envI; if (st.pt) { st.pt.reset(); ptStop.keep = st.pt; }
+  dirty = Math.max(dirty, 2);
+}
+function ptStep(now) {
+  if (!ptState) { ptStart(); if (ptStop.keep && ptState) ptState.pt = ptStop.keep; return; }
+  const st = ptState; if (!st.ready) return;
+  if (st.pt.samples < 400) { st.pt.renderSample(); if (!st.ts && st.pt.samples > 0) st.ts = now; if (!PT_SLOW && st.ts && now - st.ts > 30000 && st.pt.samples < 3) { ptFail++; ptStop(); } }   // 電腦太慢就放棄，留在一般畫面
+}
 setInterval(() => invalidate(1, false), 2000);
 
 const scene = new THREE.Scene();
@@ -743,7 +775,7 @@ function frame(now) {
       camera.position.set(view.tx + Math.sin(view.az) * ce * view.dist, Math.sin(view.el) * view.dist, view.tz + Math.cos(view.az) * ce * view.dist);
       camera.lookAt(view.tx, 0.4, view.tz);
       if (quality === 2 && screen === 'play') { if (!composer) setupComposer(); composer.render(); if (moving) tuneOverview(dt); } else renderer.render(scene, camera);
-    }
+    } else if (PT_ON && !LITE && ptFail < 3 && screen === 'play' && !camMoving && now - lastChange > 1500) ptStep(now);
   }
   requestAnimationFrame(frame);
 }
@@ -920,4 +952,4 @@ wallsFull.visible = ceiling.visible = true; try { renderer.compile(scene, camera
 if (quality === 2) setTimeout(() => { try { resize(); if (!composer) setupComposer(); composer.render(); invalidate(2); } catch (e) { /* 忽略 */ } }, 300);
 queueWarm();
 requestAnimationFrame(frame);
-window.__app = { state, tour, joy, onMsg, show, view, goal, warm, useUnit, tvVideo, doorState, cols: () => colliders, pickShots, screens: () => screenPos.length, mem: () => ({ ...renderer.info.memory, lite: LITE, pr: renderer.getPixelRatio(), q: quality }) };   // 給測試用
+window.__app = { get ptDbg() { return [Math.round(performance.now() - lastChange), dirty, camMoving, screen, LITE, ptFail, PT_ON]; }, get ptSamples() { return ptState && ptState.pt ? ptState.pt.samples : -1; }, get ptReady() { return !!(ptState && ptState.ready); }, state, tour, joy, onMsg, show, view, goal, warm, useUnit, tvVideo, doorState, cols: () => colliders, pickShots, screens: () => screenPos.length, mem: () => ({ ...renderer.info.memory, lite: LITE, pr: renderer.getPixelRatio(), q: quality }) };   // 給測試用
