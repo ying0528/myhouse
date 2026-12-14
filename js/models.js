@@ -1,8 +1,8 @@
 // 以程式產生的 3D 家具模型。每件家具都依型錄的實際尺寸（cm）建模，再整體縮成公尺。
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
-import { WOODS, FINISH, ksysLayout } from './catalog.js?v=20261207a';
-import * as MT from './mats.js?v=20261207a';
+import { WOODS, FINISH, ksysLayout } from './catalog.js?v=20261214a';
+import * as MT from './mats.js?v=20261214a';
 
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function shade(hex, f) { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); }
@@ -267,7 +267,7 @@ B.sink = (g, it) => {
   const sp = cyl(g, 1.1, 1.1, 16, CHROME(), 0, h + 25, -d / 2 + 14, 10); sp.rotation.x = Math.PI / 2;
 };
 B.fridge = (g, it) => {
-  const { w, d, h, v } = it, c = it.color || '#D9DBDD', m = new THREE.MeshStandardMaterial({ color: c, metalness: 0.55, roughness: 0.38 }), gap = M('paint', '#1A1B1D'), hd = STEEL();
+  const { w, d, h, v } = it, c = it.color || '#D9DBDD', m = MT.brushed(c), gap = M('paint', '#1A1B1D'), hd = STEEL();
   box(g, w, h, d - 3, m, 0, h / 2, -1.5, 1);
   const split = h > 150 ? h * 0.38 : h > 100 ? h * 0.7 : 0;
   const door = (x, y, ww, hh) => box(g, ww - 0.6, hh - 0.6, 3, m, x, y, d / 2 - 1.5, 0.8);
@@ -401,8 +401,8 @@ function dressWall(g, it, b, D, W, dec) {
 }
 function builtKit(g, it) {
   const D = it.d, c = it.color && it.color[0] === '#' ? it.color : '#D9C2A3', GL = it.fin === 'glass' || it.fin === 'frost', woodC = { '#D9C2A3': 1, '#C08A52': 1, '#7A5236': 1 }[c];
-  const main = it.fin === 'matte' || (GL && !woodC) ? MT.flat(c, 0.5) : MT.wood(c, { rings: 16, warp: 0.35, vert: true, gloss: 0.1 }), pane = it.fin === 'frost' ? MT.frost() : MT.glass('#CFE3E6'); const inner = MT.flat('#8A8278', 0.9);
-  const dark = c === '#2E2F31' || c === '#5A5E64', hm = dark ? BRASS() : DARK(), white = MT.flat('#F3F0EA', 0.5);
+  const main = it.fin === 'matte' || (GL && !woodC) ? MT.lacquer(c) : MT.wood(c, { rings: 16, warp: 0.35, vert: true, gloss: 0.1 }), pane = it.fin === 'frost' ? MT.frost() : MT.glass('#CFE3E6'); const inner = MT.flat('#8A8278', 0.9);
+  const dark = c === '#2E2F31' || c === '#5A5E64', hm = dark ? BRASS() : DARK(), white = MT.lacquer('#F3F0EA');
   // b：x 置中、y0 為底、z0 從背牆算起
   const b = (w, h, d, mat, x, y0, z0) => box(g, w, h, d, mat, x, y0 + h / 2, -D / 2 + z0 + d / 2);
   const door = (w, h, mat, x, y0, z0, hs = 0) => {
@@ -1265,7 +1265,7 @@ function shoePair(g, x, y0, z, c, heel = false) { for (const t of [-1, 1]) { con
 // 材質：手機上選的（實木框門／烤漆／石紋／木紋）＋顏色
 function wardMat(it, def) {
   const c = it.color && it.color[0] === '#' ? it.color : def;
-  return it.fin === 'stone' ? MT.marble(c) : it.fin === 'veneer' ? MT.wood(c, { rings: 16, gloss: 0.12, warp: 0.35, vert: true }) : MT.flat(c, 0.5);
+  return it.fin === 'stone' ? MT.marble(c) : it.fin === 'veneer' ? MT.wood(c, { rings: 16, gloss: 0.12, warp: 0.35, vert: true }) : MT.lacquer(c);
 }
 // 實木框門：門片上加一圈框條；rows = 中間橫檔位置（0~1）
 function shaker(g, m, x, y0, w, h, z, rows = [], fw = 6.5) {
@@ -1313,7 +1313,7 @@ const WARD = {
     const { w, d, h } = it, m = wardMat(it, '#EFE9DD'), Z = d / 2, P = 6, bh = h - P, dw = (w - 1) / 2;
     box(g, w - 2, P, d - 6, m, 0, P / 2, -2); box(g, w, bh, d - 2, m, 0, P + bh / 2, -1);
     for (const s of [-1, 1]) { const x = s * dw / 2; box(g, dw - 0.6, bh - 1, 2, m, x, P + bh / 2, Z - 1); if (it.fin === 'frame') shaker(g, m, x, P + 0.5, dw - 0.6, bh - 1, Z + 0.5, [0.55], 6);
-      const k = mesh(g, new THREE.SphereGeometry(1.2, 14, 10), MT.flat('#F6F4EF', 0.35), x - s * (dw / 2 - 4), P + bh * 0.5, Z + 0.8); k.scale.z = 0.8; }
+      const hx = x - s * (dw / 2 - 4.5), hm = MT.metal('#2B2A28', 0.4); rbox(g, 1.6, 46, 1.4, hm, hx, P + bh * 0.5, Z + 2.6, 0.6); for (const dy of [-20, 20]) cyl(g, 0.55, 0.55, 2, hm, hx, P + bh * 0.5 + dy, Z + 1.2, 10).rotation.x = Math.PI / 2; }   // 長條黑色把手
   },
 };
 // 裝修櫃：整面系統衣櫃（兩側吊衣、中間層板＋抽屜、右下鞋櫃）
@@ -1761,3 +1761,132 @@ function pressPillow(g, t, hgt) {   // 抱枕背面靠著椅背的地方壓扁�
       pos.setY(i, Y); pos.setZ(i, Z); }
     me.geometry.computeVertexNormals(); });
 }
+
+// ===== 真實植栽：葉形＋葉脈貼圖＋蠟質光澤、葉片下垂與對折、陶盆＋泥土＋小石子 =====
+const leafTex = new Map();
+function leafMat(kind, base, seed = 1) {
+  const k = kind + base + seed; if (leafTex.has(k)) return leafTex.get(k);
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const x = cv.getContext('2d'), c = new THREE.Color(base), R = rnd(seed * 97 + 13);
+  const gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#' + c.clone().multiplyScalar(0.8).getHexString()); gr.addColorStop(0.6, '#' + c.getHexString()); gr.addColorStop(1, '#' + c.clone().lerp(new THREE.Color('#C8D86A'), 0.18).getHexString()); x.fillStyle = gr; x.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${R() < 0.5 ? '255,255,220' : '0,30,0'},${0.03 + R() * 0.05})`; x.fillRect(R() * 128, R() * 256, 1 + R() * 2, 1 + R() * 2); }
+  const vein = kind === 'paddle' || kind === 'fig' ? 'rgba(225,235,170,0.55)' : 'rgba(215,230,170,0.35)';
+  x.strokeStyle = vein; x.lineWidth = kind === 'round' ? 1.6 : 3; x.beginPath(); x.moveTo(64, 256); x.lineTo(64, 4); x.stroke();
+  x.lineWidth = kind === 'fig' ? 1.6 : 1; x.strokeStyle = vein.replace('0.55', '0.3').replace('0.35', '0.22');
+  const n = kind === 'paddle' ? 34 : kind === 'fig' ? 9 : 5;
+  for (let i = 1; i < n; i++) { const y0 = 256 - i * 250 / n; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(64, y0); x.quadraticCurveTo(64 + s * 30, y0 - (kind === 'paddle' ? 6 : 26), 64 + s * 62, y0 - (kind === 'paddle' ? 10 : 46)); x.stroke(); } }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const m = new THREE.MeshPhysicalMaterial({ map: t, roughness: kind === 'round' ? 0.45 : 0.38, clearcoat: 0.35, clearcoatRoughness: 0.4, side: THREE.DoubleSide, sheen: 0.2, sheenColor: new THREE.Color('#E8F0D0') });
+  leafTex.set(k, m); return m;
+}
+function leafGeo(kind, L, W, { droop = 0.25, fold = 0.25, twist = 0, seed = 1 } = {}) {
+  const geo = new THREE.PlaneGeometry(1, 1, 6, kind === 'paddle' ? 18 : 12), p = geo.attributes.position, uv = geo.attributes.uv, R = rnd(seed * 31 + 7);
+  const prof = (t) => kind === 'paddle' ? Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.02)), 0.75) * (1 - 0.15 * t) : kind === 'fig' ? Math.pow(t, 0.55) * Math.pow(1 - t, 0.32) * 1.75 : kind === 'round' ? Math.sqrt(Math.max(0, 1 - Math.pow(2 * t - 1, 2))) : Math.sin(Math.PI * t);
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i), t = p.getY(i) + 0.5, wf = prof(t) * (1 + (R() - 0.5) * 0.03);
+    let X = u * W * wf, Y = t * L, Z = Math.abs(u) * W * wf * fold;
+    const a = droop * t * t * 1.6; const Y2 = Y * Math.cos(a) - Z * Math.sin(a) * 0.3, Z2 = Z - Y * Math.sin(a) * 0.55;
+    const tw = twist * t; p.setXYZ(i, X * Math.cos(tw) - Z2 * Math.sin(tw), Y2, X * Math.sin(tw) + Z2 * Math.cos(tw));
+    uv.setXY(i, u + 0.5, t);
+  }
+  geo.computeVertexNormals(); return geo;
+}
+function potModel(g, r, h, color, kind = 'ceramic') {
+  const m = kind === 'terra' ? phys('terra' + color, { color, roughness: 0.92 }) : phys('cer' + color, { color, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.5 });
+  lathe2(g, [[0.1, 0], [r * 0.78, 0], [r * 0.82, 1.2], [r * 0.96, h * 0.55], [r, h - 1.6], [r + 0.6, h - 0.8], [r + 0.4, h], [r - 1.2, h], [r - 1.4, h - 3], [0.1, h - 3]], m, 0, 0, 0, 48);
+  const soil = MT.fabric('#3B2C22', 3, 'boucle'); mesh(g, new THREE.CylinderGeometry(r - 1.3, r - 1.3, 0.6, 40), soil, 0, h - 2.6, 0);
+  const R = rnd(Math.round(r * 13 + h)); const pm = phys('peb', { color: '#8E8273', roughness: 0.8 });
+  for (let i = 0; i < Math.round(r * 0.6); i++) { const a = R() * 6.28, rr = R() * (r - 3), s = new THREE.Mesh(new THREE.SphereGeometry(0.35 + R() * 0.45, 8, 6), pm); s.scale.y = 0.6; s.position.set(Math.cos(a) * rr, h - 2.2, Math.sin(a) * rr); g.add(s); }
+}
+function stem(g, a, b, r0, r1, m) { const dv = b.clone().sub(a), s = cyl(g, r1, r0, dv.length(), m, 0, 0, 0, 7); s.position.copy(a).addScaledVector(dv, 0.5); s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dv.normalize()); return s; }
+function placeLeaf(g, geo, m, at, dir, roll) {
+  const me = new THREE.Mesh(geo, m), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize()), q2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), roll);
+  me.quaternion.copy(q).multiply(q2); me.position.copy(at); me.castShadow = me.receiveShadow = true; g.add(me); return me;
+}
+B.plant = (g, it) => {
+  const { w, h } = it, R = rnd(Math.round(w * 13 + h * 7)), V = THREE.Vector3;
+  if (h >= 150) {   // 天堂鳥
+    const pr = Math.min(w * 0.24, 19), ph = Math.min(38, h * 0.21); potModel(g, pr, ph, '#E9E4DA');
+    const pet = phys('pet', { color: '#5E7C45', roughness: 0.6 }), n = 14;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 6.28 + R() * 0.4, lean = 0.08 + R() * 0.26 + (i % 3 === 0 ? 0.08 : 0), plen = h * (0.34 + R() * 0.24), base = new V(Math.cos(a) * 3, ph - 2, Math.sin(a) * 3);
+      const tip = base.clone().add(new V(Math.cos(a) * Math.sin(lean) * plen, Math.cos(lean) * plen, Math.sin(a) * Math.sin(lean) * plen)); stem(g, base, tip, 1.1, 0.7, pet);
+      const L = Math.min(h - tip.y + 24, 44 + R() * 16), W = L * (0.34 + R() * 0.06), d = tip.clone().sub(base).normalize().lerp(new V(Math.cos(a), 0.6, Math.sin(a)), 0.2);
+      placeLeaf(g, leafGeo('paddle', L, W, { droop: 0.25 + R() * 0.3, fold: 0.22, twist: (R() - 0.5) * 0.4, seed: i + 1 }), leafMat('paddle', '#3E6B3A', i % 3 + 1), tip, d, a + Math.PI / 2 + (R() - 0.5) * 0.6);
+    }
+  } else if (h >= 60) {   // 琴葉榕
+    const pr = Math.min(w * 0.3, 17), ph = Math.min(32, h * 0.28); potModel(g, pr, ph, '#C9B8A0', 'terra');
+    const bark = phys('bark', { color: '#6B5844', roughness: 0.85 }), top = new V((R() - 0.5) * 4, h * 0.62, (R() - 0.5) * 4); stem(g, new V(0, ph - 2, 0), top, 1.8, 1.2, bark);
+    const tips = [top]; for (let b = 0; b < 3; b++) { const a = b * 2.1 + R(), t = new V(Math.cos(a) * w * 0.18, h * (0.74 + R() * 0.2), Math.sin(a) * w * 0.18); stem(g, top.clone().lerp(new V(0, ph, 0), 0.3), t, 1.1, 0.7, bark); tips.push(t); }
+    let k = 0; for (const t of tips) { const from = t === top ? new V(0, ph + 6, 0) : top.clone().lerp(new V(0, ph, 0), 0.3), n = t === top ? 9 : 7;
+      for (let i = 0; i < n; i++) { const f = 0.25 + i / n * 0.8, at = from.clone().lerp(t, Math.min(1, f)), a = k * 2.4 + R() * 0.5, out = new V(Math.cos(a), 0.55 - f * 0.25 + R() * 0.3, Math.sin(a)); k++;
+        const L = 20 + R() * 9; placeLeaf(g, leafGeo('fig', L, L * 0.8, { droop: 0.35 + R() * 0.3, fold: 0.12, twist: (R() - 0.5) * 0.5, seed: k }), leafMat('fig', '#2F5A2E', k % 3 + 4), at, out, a + Math.PI / 2 + (R() - 0.5)); } }
+  } else {   // 鏡面草
+    const pr = Math.min(w * 0.36, 9), ph = Math.min(12, h * 0.4); potModel(g, pr, ph, '#F2EFE9');
+    const pet = phys('pet2', { color: '#7C9A55', roughness: 0.6 }), n = 16;
+    for (let i = 0; i < n; i++) { const a = i * 2.4 + R() * 0.3, lean = 0.2 + R() * 0.9, plen = (h - ph) * (0.45 + R() * 0.4), base = new V(0, ph - 2, 0), tip = base.clone().add(new V(Math.cos(a) * Math.sin(lean) * plen, Math.cos(lean) * plen, Math.sin(a) * Math.sin(lean) * plen));
+      stem(g, base, tip, 0.35, 0.25, pet); const L = 5 + R() * 3.5; placeLeaf(g, leafGeo('round', L, L, { droop: 0.15, fold: 0.06, seed: i + 9 }), leafMat('round', '#4C7A36', 7), tip, new V(Math.cos(a), 0.9 - lean * 0.4, Math.sin(a)), a + Math.PI / 2); }
+  }
+};
+// ===== 地毯：加厚的毛料＋兩短邊的流蘇 =====
+B.rug = ((old) => (g, it) => {
+  const { w, d, v } = it; if (v === 'round') return old(g, it);
+  const pat = it.fin && it.fin !== 'plain' && it.color && it.color[0] === '#', m = pat ? MT.rugPattern(it.fin, it.color, w / d) : MT.rugPile(it.color || '#D8D2C6');
+  rbox(g, w, 1.8, d, m, 0, 0.9, 0, 0.8, 3).castShadow = false;
+  const alongX = w >= d, L = alongX ? d : w, end = (alongX ? w : d) / 2, n = Math.floor((L - 4) / 1.15), R = rnd(Math.round(w * 7 + d)), fc = new THREE.Color(it.color || '#D8D2C6').lerp(new THREE.Color('#F1EBDF'), 0.6);
+  const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.2, 1, 5), phys('fringe' + fc.getHexString(), { color: fc, roughness: 0.9, sheen: 0.6, sheenColor: new THREE.Color('#FFFFFF') }), n * 2), o = new THREE.Object3D();
+  let k = 0; for (const sd of [-1, 1]) for (let i = 0; i < n; i++) { const t = -L / 2 + 2 + (i + 0.5) * (L - 4) / n, len = 5 + R() * 1.8, ang = (R() - 0.5) * 0.25, c = end + len / 2 - 0.3;
+    if (alongX) { o.position.set(sd * c, 0.25, t + Math.sin(ang) * len / 2); o.rotation.set(0, -sd * ang, Math.PI / 2); } else { o.position.set(t + Math.sin(ang) * len / 2, 0.25, sd * c); o.rotation.set(Math.PI / 2, 0, sd * ang); }
+    o.scale.set(1, len, 1); o.updateMatrix(); im.setMatrixAt(k++, o.matrix); }
+  im.receiveShadow = true; g.add(im);
+})(B.rug);
+// ===== 燈罩：透光麻布 =====
+const shadeMats = new Map();
+function shadeMat(c) {
+  if (!shadeMats.has(c)) { const f = MT.fabric(c, 1, 'linen'), mp = f.map.clone(), nm = f.normalMap.clone(); for (const t of [mp, nm]) { t.repeat.set(6, 3); t.needsUpdate = true; }
+    shadeMats.set(c, new THREE.MeshStandardMaterial({ color: '#FFFFFF', map: mp, normalMap: nm, normalScale: new THREE.Vector2(0.6, 0.6), emissive: new THREE.Color('#FFE0B2'), emissiveMap: mp, emissiveIntensity: 0.62, roughness: 0.95, side: THREE.DoubleSide })); }
+  return shadeMats.get(c);
+}
+B.lamp = ((old) => (g, it, P) => {
+  old(g, it, P);
+  g.traverse((o) => { if (!o.isMesh || !o.material || Array.isArray(o.material)) return; const m = o.material; if (m.emissive && m.emissive.getHex() !== 0 && m.emissiveIntensity > 0.15 && m.color && m.color.r > 0.85 && m.color.g > 0.8) { o.material = shadeMat('#' + m.color.getHexString()); o.castShadow = false; } });
+})(B.lamp);
+// ===== 書本：封面＋內頁；花瓶：釉面陶瓶＋乾燥花枝 =====
+books = function (g, x, y, z, n = 3, ry = 0) {
+  const cov = ['#E9E2D6', '#5E6B7A', '#C9B8A0', '#7C8471', '#B8826A'], pg = phys('pages', { color: '#F3EEE2', roughness: 0.9 });
+  let yy = y; for (let i = 0; i < n; i++) { const W = 26 - i * 2.2, D = 19 - i * 1.2, T = 2.2 + (i % 2) * 0.8, b = new THREE.Group(); b.position.set(x, yy, z); b.rotation.y = ry + i * 0.13 - 0.1; g.add(b);
+    const cm2 = phys('cov' + i, { color: cov[(i * 2 + 1) % 5], roughness: 0.7, clearcoat: 0.15 });
+    rbox(b, W, 0.3, D, cm2, 0, 0.15, 0, 0.1); rbox(b, W, 0.3, D, cm2, 0, T - 0.15, 0, 0.1); rbox(b, 0.4, T, D, cm2, -W / 2 + 0.2, T / 2, 0, 0.15); rbox(b, W - 0.8, T - 0.55, D - 0.7, pg, 0.15, T / 2, 0, 0.1); yy += T; }
+};
+vase = ((oldV) => function (g, x, y, z, s = 1, color = '#D9D2C4', stems = 0) {
+  if (stems) return oldV(g, x, y, z, s, color, stems);
+  lathe2(g, [[0.1, 0], [4.6 * s, 0], [5.2 * s, 0.8 * s], [7.4 * s, 6 * s], [7 * s, 12.5 * s], [3.4 * s, 19 * s], [2.4 * s, 23.5 * s], [3.1 * s, 26.5 * s], [2.6 * s, 26.8 * s], [2 * s, 25 * s]], phys('glaze' + color, { color, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.3 }), x, y, z, 40);
+  const st = phys('dry', { color: '#B39A73', roughness: 0.85 }), R = rnd(Math.round(x * 3 + z * 7 + 11));
+  for (let i = 0; i < 5; i++) { const a = i * 1.26 + R(), tilt = 0.12 + R() * 0.22, L = (30 + R() * 12) * s, top = new THREE.Vector3(x + Math.cos(a) * Math.sin(tilt) * L, y + 24 * s + Math.cos(tilt) * L, z + Math.sin(a) * Math.sin(tilt) * L);
+    stem(g, new THREE.Vector3(x, y + 22 * s, z), top, 0.22 * s, 0.14 * s, st);
+    for (let j = 0; j < 7; j++) { const f = 0.55 + j * 0.065, p = new THREE.Vector3(x, y + 22 * s, z).lerp(top, f), sd = new THREE.Mesh(new THREE.SphereGeometry(0.9 * s, 6, 5), st); sd.scale.set(0.6, 1.4, 0.6); sd.position.copy(p).add(new THREE.Vector3(Math.cos(j * 2.3) * 0.8 * s, 0, Math.sin(j * 2.3) * 0.8 * s)); g.add(sd); } }
+})(vase);
+
+// ===== 電視：鋁框＋會反光的黑玻璃螢幕 =====
+B.tv = (g, it) => { const { w, h } = it, al = MT.metal('#3A3B3E', 0.35);
+  rbox(g, w, h, 2.2, MT.flat('#141517', 0.45), 0, h / 2, -0.2, 0.6); rbox(g, w + 0.3, h + 0.3, 0.6, al, 0, h / 2, 0.75, 0.3);
+  const scr = new THREE.MeshPhysicalMaterial({ color: '#050608', roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.6 });
+  mesh(g, new THREE.PlaneGeometry(w - 1.6, h - 1.6), scr, 0, h / 2, 1.1).userData.screen = true;
+  rbox(g, 10, 1.6, 0.8, al, 0, 0.9, 0.9, 0.3); };
+// ===== 小盆栽：家具組好後，把綠色圓球葉叢換成真實葉片的小植物 =====
+const _buildItem0 = buildItem;
+function miniFoliage(r, seed) {
+  const g = new THREE.Group(), R = rnd(seed), V = THREE.Vector3, pet = phys('petm', { color: '#6F8E4E', roughness: 0.6 }), n = Math.max(7, Math.round(r * 1.3));
+  for (let i = 0; i < n; i++) { const a = i * 2.4 + R() * 0.4, lean = 0.15 + R() * 0.95, L = r * (0.75 + R() * 0.55), base = new V(0, -r * 0.85, 0), tip = base.clone().add(new V(Math.cos(a) * Math.sin(lean) * L, Math.cos(lean) * L, Math.sin(a) * Math.sin(lean) * L));
+    stem(g, base, tip, Math.max(0.12, r * 0.04), Math.max(0.08, r * 0.025), pet); const lf = r * (0.45 + R() * 0.25), kind = seed % 2 ? 'round' : 'fig';
+    placeLeaf(g, leafGeo(kind, lf, kind === 'round' ? lf : lf * 0.75, { droop: 0.2, fold: 0.1, seed: i + seed }), leafMat(kind, kind === 'round' ? '#4C7A36' : '#3A6634', (i % 3) + 11), tip, new V(Math.cos(a), 0.9 - lean * 0.35, Math.sin(a)), a + Math.PI / 2); }
+  return g;
+}
+buildItem = function (it, style, opts = {}) {
+  const g = _buildItem0(it, style, opts), hits = [], hsl = {};
+  if (it.cat === 'plant') return g;
+  g.traverse((o) => { if (!o.isMesh || !o.geometry || Array.isArray(o.material) || !o.material.color) return; const t = o.geometry.type; if (t !== 'SphereGeometry' && t !== 'IcosahedronGeometry' && t !== 'DodecahedronGeometry') return;
+    o.material.color.getHSL(hsl); if (hsl.h > 0.18 && hsl.h < 0.45 && hsl.s > 0.2 && hsl.l < 0.6) hits.push(o); });
+  for (const o of hits) { o.geometry.computeBoundingSphere(); const s = o.scale, r = o.geometry.boundingSphere.radius * Math.max(s.x, s.y, s.z), f = miniFoliage(r, Math.round(o.position.x * 7 + o.position.z * 13 + r * 3) & 1023);
+    f.position.copy(o.position); o.parent.add(f); o.parent.remove(o); }
+  return g;
+};

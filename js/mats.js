@@ -145,7 +145,15 @@ const V2 = (a) => new THREE.Vector2(a, a);
 export const fabric = (color, rep = 4, kind = 'linen') => memo('f' + kind + color + rep, () => new THREE.MeshStandardMaterial(Object.assign(maps(kind, color, FAB[kind], kind === 'linen' ? 4.4 : 6, rep), { roughness: kind === 'sateen' ? 0.6 : 0.9, normalScale: V2(kind === 'quilt' ? 1.6 : 0.9) })));
 export const leather = (color) => memo('l' + color, () => new THREE.MeshStandardMaterial(Object.assign(maps('leather', color, grainy, 3, 4), { roughness: 0.38, normalScale: V2(0.35) })));
 const vertical = (v, m) => { if (v) for (const t of [m.map, m.normalMap]) { t.center.set(0.5, 0.5); t.rotation = Math.PI / 2; } return m; };
-export const wood = (color, { rings = 9, gloss = 0.25, warp = 2.4, vert = false } = {}) => memo('w' + color + rings + gloss + warp + vert, () => vertical(vert, new THREE.MeshStandardMaterial(Object.assign(maps('wood' + rings + warp, color, woodFn(rings, new THREE.Color(color).r * 50, warp), 2.2), { roughness: 0.5 - gloss * 0.35, normalScale: V2(0.5) }))));
+const woodPhoto = {};
+function woodPhotoMaps(vert) {   // 實拍橡木紋（灰階）：預設轉成橫紋（桌面、櫃面），vert = 直紋；每個方向各載一份，避免共用貼圖時沒更新
+  if (!woodPhoto[vert]) { const mk = (u, srgb) => { const t = photoTex(u, srgb); t.repeat.set(2, 2); t.center.set(0.5, 0.5); t.rotation = vert ? 0 : Math.PI / 2; return t; };
+    woodPhoto[vert] = { map: mk('./media/tex/oak-grain.jpg?v=1', true), normalMap: mk('./media/tex/oak-grain-n.jpg?v=1', false) }; }
+  return woodPhoto[vert];
+}
+export const wood = (color, { rings = 9, gloss = 0.25, warp = 2.4, vert = false } = {}) => memo('wp' + color + gloss + vert, () => { const c = new THREE.Color(color).multiplyScalar(1.06);
+  const m = new THREE.MeshStandardMaterial({ ...woodPhotoMaps(vert), color: c, roughness: 0.55 - gloss * 0.35, normalScale: new THREE.Vector2(0.55, 0.55) }); m.userData.wood = true; return m; });
+export const woodProc = (color, { rings = 9, gloss = 0.25, warp = 2.4, vert = false } = {}) => memo('w' + color + rings + gloss + warp + vert, () => vertical(vert, new THREE.MeshStandardMaterial(Object.assign(maps('wood' + rings + warp, color, woodFn(rings, new THREE.Color(color).r * 50, warp), 2.2), { roughness: 0.5 - gloss * 0.35, normalScale: V2(0.5) }))));
 // 深色大理石（黑、墨綠、深灰）：紋路改成淺色，才看得出石紋
 const marbleDarkFn = (x, y, S) => [0.5, 1 + Math.pow(Math.max(0, 1 - veins(x, y, S)) * 5, 1.3) * 2.6];
 const darkHex = (c) => { const q = new THREE.Color(c); return 0.2126 * q.r + 0.7152 * q.g + 0.0722 * q.b < 0.12; };
@@ -187,7 +195,7 @@ export const rugPattern = (kind, color, aspect = 1.4) => memo('rp' + kind + colo
   return new THREE.MeshStandardMaterial({ map: t, roughness: 1 });
 });
 export const rugPile = (color) => memo('rg' + color, () => new THREE.MeshStandardMaterial(Object.assign(maps('pile', color, pile, 5), { roughness: 1 })));
-export const ceramic = (color) => memo('c' + color, () => new THREE.MeshStandardMaterial({ color, roughness: 0.12 }));
+export const ceramic = (color) => memo('c' + color, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.3 }));   // 陶瓷：底層微霧＋一層透明釉
 export const metal = (color = '#2B2B2D', rough = 0.35) => memo('m' + color + rough, () => new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: rough }));
 export const flat = (color, rough = 0.62) => memo('p' + color + rough, () => new THREE.MeshStandardMaterial({ color, roughness: rough }));
 export const gloss = (color) => memo('g' + color, () => new THREE.MeshStandardMaterial({ color, roughness: 0.14 }));
@@ -205,3 +213,11 @@ export function purge(inUse) {
   }
   return n;
 }
+// 烤漆門板：極細橘皮紋＋一層淡亮光漆（會淡淡反射環境），像真的系統櫃門片
+const lacqFn = (x, y) => [0.5 + (vnoise(x * 0.55, y * 0.55) - 0.5) * 0.35, 1 + (fbm(x * 0.025, y * 0.025, 2) - 0.5) * 0.035];
+export const lacquer = (color) => memo('lq' + color, () => { const o = maps('lacq', color, lacqFn, 1.2, 3);
+  return new THREE.MeshPhysicalMaterial({ map: o.map, normalMap: o.normalMap, normalScale: new THREE.Vector2(0.25, 0.25), roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3 }); });
+// 髮絲紋不鏽鋼（冰箱、家電）：直向細紋
+const brushFn = (x, y) => [0.5 + (vnoise(x * 0.04, y * 2.2) - 0.5) * 0.6, 0.97 + (vnoise(x * 0.02, y * 1.1) - 0.5) * 0.08];
+export const brushed = (color) => memo('br' + color, () => { const o = maps('brush', color, brushFn, 1.4, 2);
+  return new THREE.MeshPhysicalMaterial({ map: o.map, normalMap: o.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), metalness: 0.6, roughness: 0.3, clearcoat: 0.2, clearcoatRoughness: 0.3 }); });
