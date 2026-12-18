@@ -1,10 +1,10 @@
 // 大螢幕（電腦）端：3D 場景、遊戲流程、手機連線
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261218a';
-import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261218a';
-import { buildItem, buildPerson, M } from './models.js?v=20261218a';
-import * as MT from './mats.js?v=20261218a';
+import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261218b';
+import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261218b';
+import { buildItem, buildPerson, M } from './models.js?v=20261218b';
+import * as MT from './mats.js?v=20261218b';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
@@ -39,7 +39,8 @@ let dirty = 4, lowRes = false;
 function invalidate(n = 3, shadows = true) { dirty = Math.max(dirty, n); if (shadows) renderer.shadowMap.needsUpdate = true; if (n > 1 || shadows) { lastChange = performance.now(); if (ptState) { if (shadows) ptStop(); else ptPause(); } } }   // 只動視角：精算暫停（保留整理好的場景）；改了東西才整個重來   // 每 2 秒的保活重畫（1 張、不含陰影）不算變動
 // ===== 精算（路徑追蹤）：畫面停 1.5 秒後自動開始，光線會在牆、地板、家具之間反彈；任何變動就切回一般畫面 =====
 const PT_SHOW = 48; let ptGaveUp = -1, lastDrag = -1e9, lastChange = performance.now(), ptState = null, ptLib = null, ptFail = 0;
-const PT_ON = !new URLSearchParams(location.search).has('nopt') && !(() => { try { return sessionStorage.getItem('nopt'); } catch (e) { return null; } })(), PT_SLOW = new URLSearchParams(location.search).has('ptslow');
+const AO_ON = new URLSearchParams(location.search).has('ao') || new URLSearchParams(location.search).has('pt');   // 停下來才加的暗部後製：預設關閉，畫面一直維持拖曳時的樣子
+const PT_ON = new URLSearchParams(location.search).has('pt') && !new URLSearchParams(location.search).has('nopt') && !(() => { try { return sessionStorage.getItem('nopt'); } catch (e) { return null; } })(), PT_SLOW = new URLSearchParams(location.search).has('ptslow');
 async function ptStart() {
   const st = ptState = { ready: false, swaps: [], hidden: [], env: scene.environment, envI: scene.environmentIntensity, t0: performance.now() };
   try {
@@ -791,7 +792,7 @@ function frame(now) {
       const ce = Math.cos(view.el);
       camera.position.set(view.tx + Math.sin(view.az) * ce * view.dist, Math.sin(view.el) * view.dist, view.tz + Math.cos(view.az) * ce * view.dist);
       camera.lookAt(view.tx, 0.4, view.tz);
-      if (quality === 2 && screen === 'play' && now - lastDrag > 220) { if (!composer) setupComposer(); composer.render(); if (moving) tuneOverview(dt); } else renderer.render(scene, camera);   // 拖拉的當下省掉暗部後製，放開再補一張完整畫質
+      if (AO_ON && quality === 2 && screen === 'play' && now - lastDrag > 220) { if (!composer) setupComposer(); composer.render(); if (moving) tuneOverview(dt); } else renderer.render(scene, camera);   // 拖拉的當下省掉暗部後製，放開再補一張完整畫質
     } else if (PT_ON && !LITE && !userView && ptFail < 3 && ptGaveUp !== lastChange && screen === 'play' && !camMoving && now - lastChange > 1500) ptStep(now);   // 只在預設視角精算；拖過視角就維持一般光線
   }
   requestAnimationFrame(frame);
@@ -967,7 +968,7 @@ function showQR() {
 // ================= 啟動 =================
 buildShell(); syncItems(); show('start'); startPeer();
 wallsFull.visible = ceiling.visible = true; try { renderer.compile(scene, camera); } catch (e) { /* 忽略 */ } applyMode();
-if (quality === 2) setTimeout(() => { try { resize(); if (!composer) setupComposer(); composer.render(); invalidate(2); } catch (e) { /* 忽略 */ } }, 300);
+if (AO_ON && quality === 2) setTimeout(() => { try { resize(); if (!composer) setupComposer(); composer.render(); invalidate(2); } catch (e) { /* 忽略 */ } }, 300);
 queueWarm();
 requestAnimationFrame(frame);
 window.__app = { get viewDbg() { return [view, goal, userView].map((o) => JSON.stringify(o)); }, get ptDbg() { return [Math.round(performance.now() - lastChange), dirty, camMoving, screen, LITE, ptFail, PT_ON]; }, get ptSamples() { return ptState && ptState.pt ? ptState.pt.samples : -1; }, get ptReady() { return !!(ptState && ptState.ready); }, state, tour, joy, onMsg, show, view, goal, warm, useUnit, tvVideo, doorState, cols: () => colliders, pickShots, screens: () => screenPos.length, mem: () => ({ ...renderer.info.memory, lite: LITE, pr: renderer.getPixelRatio(), q: quality }) };   // 給測試用
