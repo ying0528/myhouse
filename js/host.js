@@ -1,10 +1,10 @@
 // 大螢幕（電腦）端：3D 場景、遊戲流程、手機連線
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261214a';
-import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261214a';
-import { buildItem, buildPerson, M } from './models.js?v=20261214a';
-import * as MT from './mats.js?v=20261214a';
+import { PLAN, UNIT, UNITS, setUnit, roomAt, setCuts, cutRects } from './plan.js?v=20261218a';
+import { getItem, STYLES, FLOORS, WALL_GROUPS, parseWall, FINISH, finishOf, lenRange, elevRange, SIZES, wallSegs, doorGap, resolvePeople, keepOffBeds, CEILS } from './catalog.js?v=20261218a';
+import { buildItem, buildPerson, M } from './models.js?v=20261218a';
+import * as MT from './mats.js?v=20261218a';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
@@ -39,7 +39,7 @@ let dirty = 4, lowRes = false;
 function invalidate(n = 3, shadows = true) { dirty = Math.max(dirty, n); if (shadows) renderer.shadowMap.needsUpdate = true; if (n > 1 || shadows) { lastChange = performance.now(); if (ptState) { if (shadows) ptStop(); else ptPause(); } } }   // 只動視角：精算暫停（保留整理好的場景）；改了東西才整個重來   // 每 2 秒的保活重畫（1 張、不含陰影）不算變動
 // ===== 精算（路徑追蹤）：畫面停 1.5 秒後自動開始，光線會在牆、地板、家具之間反彈；任何變動就切回一般畫面 =====
 const PT_SHOW = 48; let ptGaveUp = -1, lastDrag = -1e9, lastChange = performance.now(), ptState = null, ptLib = null, ptFail = 0;
-const PT_ON = !new URLSearchParams(location.search).has('nopt'), PT_SLOW = new URLSearchParams(location.search).has('ptslow');
+const PT_ON = !new URLSearchParams(location.search).has('nopt') && !(() => { try { return sessionStorage.getItem('nopt'); } catch (e) { return null; } })(), PT_SLOW = new URLSearchParams(location.search).has('ptslow');
 async function ptStart() {
   const st = ptState = { ready: false, swaps: [], hidden: [], env: scene.environment, envI: scene.environmentIntensity, t0: performance.now() };
   try {
@@ -61,7 +61,7 @@ async function ptStart() {
 function ptStop() {
   const st = ptState; if (!st) return; ptState = null;
   for (const [o, g] of st.swaps) { if (st.paused) { st.ptGeo.get(o).dispose(); } else { o.geometry.dispose(); o.geometry = g; } } for (const o of st.hidden) o.visible = true;
-  scene.environment = st.env; scene.environmentIntensity = st.envI; if (st.pt) { st.pt.reset(); ptStop.keep = st.pt; }
+  scene.environment = st.env; scene.environmentIntensity = st.envI; if (st.pt) { try { st.pt.dispose(); } catch (e) {} }   // 整個釋放精算佔用的顯示卡記憶體（之前留著重用，連拉幾次會把記憶體吃光而白屏）
   dirty = Math.max(dirty, 2);
 }
 function ptPause() {   // 拖拉視角時：先回到一般畫面，但留著精算用的場景，停下來只要更新視角就能繼續
@@ -76,7 +76,7 @@ function ptResume() {
 function ptStep(now) {
   if (ptState && ptState.paused) { ptResume(); return; }
   if (!ptState && now - lastChange < 3000) return;   // 第一次整理場景比較重：停 3 秒才開始
-  if (!ptState) { ptStart(); if (ptStop.keep && ptState) ptState.pt = ptStop.keep; return; }
+  if (!ptState) { ptStart(); return; }
   const st = ptState; if (!st.ready) return;
   if (st.pt.samples < 400) {
     st.pt.renderSample(); if (!st.ts && st.pt.samples > 0) st.ts = now;
@@ -792,7 +792,7 @@ function frame(now) {
       camera.position.set(view.tx + Math.sin(view.az) * ce * view.dist, Math.sin(view.el) * view.dist, view.tz + Math.cos(view.az) * ce * view.dist);
       camera.lookAt(view.tx, 0.4, view.tz);
       if (quality === 2 && screen === 'play' && now - lastDrag > 220) { if (!composer) setupComposer(); composer.render(); if (moving) tuneOverview(dt); } else renderer.render(scene, camera);   // 拖拉的當下省掉暗部後製，放開再補一張完整畫質
-    } else if (PT_ON && !LITE && ptFail < 3 && ptGaveUp !== lastChange && screen === 'play' && !camMoving && now - lastChange > 1500) ptStep(now);
+    } else if (PT_ON && !LITE && !userView && ptFail < 3 && ptGaveUp !== lastChange && screen === 'play' && !camMoving && now - lastChange > 1500) ptStep(now);   // 只在預設視角精算；拖過視角就維持一般光線
   }
   requestAnimationFrame(frame);
 }
@@ -851,7 +851,8 @@ function broadcast() { if (bTimer) return; bTimer = setTimeout(() => { bTimer = 
 let peerReady = false;
 function startPeer(code) {
   if (typeof Peer === 'undefined') { setNet('無法載入連線元件，請檢查網路後重新整理', false); return; }
-  roomCode = code || makeCode();
+  let kept = null; try { kept = sessionStorage.getItem('keepRoom'); sessionStorage.removeItem('keepRoom'); } catch (e) {}
+  roomCode = code || kept || makeCode();   // 白屏自動重新載入時沿用原本的房間代碼，手機會自己接回來
   setNet('正在連線配對伺服器…');
   peer = new Peer('myhouse-' + roomCode.toLowerCase());
   peer.on('open', () => { peerReady = true; setNet('已就緒，可以掃碼加入', true); showQR(); });
@@ -975,7 +976,7 @@ window.__app = { get viewDbg() { return [view, goal, userView].map((o) => JSON.s
 {
   const el = canvas, pts = new Map(); let last = null, mode = null;
   const active = () => screen === 'play' && state.mode !== 'tour';
-  let fin = 0; const touchView = () => { userView = true; for (const k of ['tx', 'tz', 'dist', 'az', 'el']) view[k] = goal[k]; lastDrag = performance.now(); invalidate(2, false); clearTimeout(fin); fin = setTimeout(() => invalidate(2, false), 260); };
+  let fin = 0; const touchView = () => { userView = true; if (ptState) ptStop(); for (const k of ['tx', 'tz', 'dist', 'az', 'el']) view[k] = goal[k]; lastDrag = performance.now(); invalidate(2, false); clearTimeout(fin); fin = setTimeout(() => invalidate(2, false), 260); };
   const pan = (dx, dy) => { const k = goal.dist * 0.0016, rx = Math.cos(goal.az), rz = -Math.sin(goal.az), fx = -Math.sin(goal.az), fz = -Math.cos(goal.az);
     goal.tx += (-dx * rx + dy * fx) * k; goal.tz += (-dx * rz + dy * fz) * k; const m = Math.max(PLAN.W, PLAN.D) * cm * 0.75; goal.tx = Math.max(CX - m, Math.min(CX + m, goal.tx)); goal.tz = Math.max(CZ - m, Math.min(CZ + m, goal.tz)); };
   const zoom = (f) => { goal.dist = Math.max(3, Math.min(60, goal.dist * f)); };
@@ -994,3 +995,8 @@ window.__app = { get viewDbg() { return [view, goal, userView].map((o) => JSON.s
   el.addEventListener('wheel', (e) => { if (!active()) return; e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); touchView(); }, { passive: false });
   $('modeChip').addEventListener('click', () => { setGoal(true); invalidate(4); });   // 回到預設視角（平滑轉回去）
 }
+
+// 保險：顯示卡記憶體不足時瀏覽器會丟掉 3D 畫面（白屏），這時關掉精算並自動重新載入
+let ctxLost = 0;
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ptFail = 99; ptState = null; ctxLost = setTimeout(() => { try { sessionStorage.setItem('keepRoom', roomCode); sessionStorage.setItem('nopt', '1'); } catch (err) {} location.reload(); }, 5000); });
+canvas.addEventListener('webglcontextrestored', () => { clearTimeout(ctxLost); composer = null; renderer.shadowMap.needsUpdate = true; invalidate(4); });   // 瀏覽器自己把畫面還回來：重畫就好，這次不再精算
